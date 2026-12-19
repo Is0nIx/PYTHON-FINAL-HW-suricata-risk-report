@@ -68,7 +68,7 @@ def cvss_scores(payload):
     documents = payload["data"]["documents"]
     scores = {}
     for cve in CVE_IDS:
-        item = documents.get(cve)
+        item = documents.get(cve) or documents.get(f"CVELIST:{cve}")
         if not isinstance(item, dict):
             continue
         cvss3 = item.get("cvss3") or {}
