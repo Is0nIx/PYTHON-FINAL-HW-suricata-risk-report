@@ -67,8 +67,11 @@ def cvss_scores(payload):
     scores = {}
     for cve in CVE_IDS:
         try:
-            score = float(documents[cve]["cvss3"]["cvssV3"]["baseScore"])
-        except (KeyError, TypeError, ValueError):
+            cvss3 = documents[cve]["cvss3"]
+            # API: cvssV31; в сохранённом примере: cvssV3.
+            metric = cvss3.get("cvssV31") or cvss3.get("cvssV3")
+            score = float(metric["baseScore"])
+        except (AttributeError, KeyError, TypeError, ValueError):
             continue
         if 0 <= score <= 10:
             scores[cve] = score
