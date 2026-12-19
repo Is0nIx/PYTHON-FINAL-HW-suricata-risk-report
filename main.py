@@ -45,7 +45,7 @@ def vulnerability_scores(sample):
             response = requests.post(
                 API_URL,
                 headers={"X-Api-Key": key},
-                json={"id": CVE_IDS, "fields": ["id", "cvss3"]},
+                json={"id": CVE_IDS, "fields": ["*"]},
                 timeout=10,
                 allow_redirects=False,
             )
@@ -53,8 +53,10 @@ def vulnerability_scores(sample):
                 print(f"Vulners: HTTP {response.status_code}. Использую учебный ответ.")
             else:
                 return cvss_scores(response.json()), "Vulners API"
-        except (requests.RequestException, ValueError, TypeError, KeyError):
-            print("Vulners: ответ недоступен или некорректен. Использую учебный ответ.")
+        except requests.RequestException:
+            print("Vulners: не удалось выполнить запрос. Использую учебный ответ.")
+        except (ValueError, TypeError, KeyError, AttributeError):
+            print("Vulners: в ответе нет распознанных оценок CVSS. Использую учебный ответ.")
     else:
         print("Vulners: ключ не задан. Использую учебный ответ из документации.")
 
@@ -66,19 +68,32 @@ def cvss_scores(payload):
     documents = payload["data"]["documents"]
     scores = {}
     for cve in CVE_IDS:
-        try:
-            cvss3 = documents[cve]["cvss3"]
-            # API: cvssV31; в сохранённом примере: cvssV3.
-            metric = cvss3.get("cvssV31") or cvss3.get("cvssV3")
-            score = float(metric["baseScore"])
-        except (AttributeError, KeyError, TypeError, ValueError):
+        item = documents.get(cve)
+        if not isinstance(item, dict):
             continue
-        if 0 <= score <= 10:
-            scores[cve] = score
+        cvss3 = item.get("cvss3") or {}
+        metrics = []
+        if isinstance(cvss3, dict):
+            metrics = [cvss3.get("cvssV31"), cvss3.get("cvssV3"), cvss3]
+        # При другом формате CVSS 3.x берём сводную оценку самого Vulners.
+        metrics.append(item.get("cvss"))
+        for metric in metrics:
+            if not isinstance(metric, dict):
+                continue
+            data = metric.get("cvssData")
+            if isinstance(data, dict):
+                metric = data
+            value = metric.get("baseScore", metric.get("score"))
+            try:
+                score = float(value)
+            except (TypeError, ValueError):
+                continue
+            if 0 <= score <= 10:
+                scores[cve] = score
+                break
     if not scores:
         raise ValueError("Нет оценок CVSS")
     return scores
-
 
 def save_chart(counts, path):
     top = counts.most_common(5)
